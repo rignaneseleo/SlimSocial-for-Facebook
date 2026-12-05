@@ -341,8 +341,9 @@ class _HomePageState extends ConsumerState<HomePage> {
             )
             .catchError((Object _) => false)
             .then((enabled) {
-          if (kDebugMode) debugPrint('WebAuthn for browser enabled: $enabled');
-        }),
+              if (kDebugMode)
+                debugPrint('WebAuthn for browser enabled: $enabled');
+            }),
       );
 
       androidController
