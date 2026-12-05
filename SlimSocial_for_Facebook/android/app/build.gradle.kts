@@ -90,6 +90,6 @@ flutter {
 
 dependencies {
     // WebSettingsCompat.setWebAuthenticationSupport (passkeys in the WebView).
-    // 1.12.1 is the first release with it, and the version webview_flutter_android uses.
+    // Available from 1.12.1 (1.12.0 did not ship the API); webview_flutter_android uses it too.
     implementation("androidx.webkit:webkit:1.12.1")
 }

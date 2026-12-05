@@ -31,7 +31,7 @@
     <uses-permission android:name="android.permission.DOWNLOAD_WITHOUT_NOTIFICATION" />
     <!-- passkey sign-in: lets the WebView pass the page's origin to Android
          Credential Manager (WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER, set in
-         MainActivity). Without it the WebView fails at the WebAuthn call. -->
+         MainActivity). -->
     <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_SET_ORIGIN" />
 
     <application
