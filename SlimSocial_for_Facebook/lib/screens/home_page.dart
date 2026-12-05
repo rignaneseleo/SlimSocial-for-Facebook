@@ -42,6 +42,8 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
+  static const _webAuthnChannel = MethodChannel('slimsocial/webauthn');
+
   late WebViewController _controller;
   AndroidWebViewController? _androidController;
   bool isLoading = false;
@@ -327,6 +329,18 @@ class _HomePageState extends ConsumerState<HomePage> {
 
       final androidController = controller.platform as AndroidWebViewController;
       _androidController = androidController;
+
+      //passkeys: the WebView ships with WebAuthn off, so a passkey prompt on
+      //the login page never reaches the credential provider. Turned on in
+      //native code (MainActivity) for this WebView.
+      unawaited(
+        _webAuthnChannel
+            .invokeMethod<bool>(
+              'enableForBrowser',
+              androidController.webViewIdentifier,
+            )
+            .catchError((Object _) => false),
+      );
 
       androidController
         //videos and reels are muted until the page sees a "user gesture", and
