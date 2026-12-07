@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_custom_tabs/flutter_custom_tabs.dart';
 import 'package:flutter_file_downloader/flutter_file_downloader.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -113,23 +115,51 @@ Future<void> saveImageFromUrl(String url) async {
 ///
 /// A plain global rather than state on a screen: the feed and Messenger each
 /// have their own screen, but only one download can be in flight at a time,
-/// and [shareBlobDownload] is reached from a channel callback that has no
+/// and [saveBlobDownload] is reached from a channel callback that has no
 /// screen of its own.
 bool blobDownloadPending = false;
 
-/// Hands the reader a file the page read out of a `blob:` url.
+/// Native side of [saveBytesToDownloads], registered in `MainActivity.kt`.
+const MethodChannel _downloadsChannel = MethodChannel('slimsocial/downloads');
+
+/// Writes [bytes] into the shared Downloads folder as [name].
 ///
-/// The share sheet, rather than a write into Downloads, because the bytes are
-/// already in memory: sharing them needs no storage permission and no
-/// dependency the app does not already have, and the sheet's own targets cover
-/// saving to Photos or Files.
+/// Returns false when the file could not be written: Android 9 or older
+/// (MediaStore.Downloads needs Android 10), a platform without the channel,
+/// or a write that failed. The caller then falls back to the share sheet.
+Future<bool> saveBytesToDownloads(
+  Uint8List bytes,
+  String name,
+  String mimeType,
+) async {
+  try {
+    final uri = await _downloadsChannel.invokeMethod<String>(
+      'saveToDownloads',
+      {'bytes': bytes, 'name': name, 'mimeType': mimeType},
+    );
+    return uri != null;
+  } on PlatformException catch (e) {
+    debugPrint("saveToDownloads failed: ${e.code}");
+    return false;
+  } on MissingPluginException {
+    return false;
+  }
+}
+
+/// Saves a file the page read out of a `blob:` url (#363).
+///
+/// When the reader started the download, the file goes straight into
+/// Downloads. The share sheet is the fallback: on Android 9 or older, when the
+/// write fails, and for a file the reader did not ask for. A page script can
+/// post on the channel at any time, and the share sheet asks the reader before
+/// anything is kept, so an unrequested file is never written to storage.
 ///
 /// [message] is what `CustomJs.fetchBlobFunc` posted.
 /// [parseBlobDownloadMessage] does the deciding, because this is hostile
 /// input: any script on the page can post on a channel the app registers. A
 /// rejected message is described, never quoted — `debugPrint` output is
 /// collected as a breadcrumb on whatever is reported next.
-void shareBlobDownload(String message) {
+void saveBlobDownload(String message) {
   final result = parseBlobDownloadMessage(message);
 
   //whatever the page posted, the download it could belong to is over: clear
@@ -151,20 +181,29 @@ void shareBlobDownload(String message) {
     return;
   }
   final blob = result;
-
-  //the file only ever exists inside the share sheet, so the name is just
-  //something recognisable in whatever app receives it
   final name = blobShareFileName(blob.mimeType, DateTime.now());
 
-  //the channel callback is synchronous, and there is nothing to do with the
-  //sheet's outcome: the reader either picks a target or dismisses it.
-  //`XFile.fromData` drops `name` outside the web, and share_plus then names
-  //the temp file `<uuid>.<extensionFromMime>`, which is `.jpe` for a jpeg
-  //(#379). `fileNameOverrides` is the name share_plus writes the file under.
-  unawaited(
-    Share.shareXFiles(
-      [XFile.fromData(blob.bytes, mimeType: blob.mimeType, name: name)],
-      fileNameOverrides: [name],
-    ),
+  //the channel callback is synchronous; the save runs on its own
+  unawaited(_deliverBlob(blob, name, requested: wasPending));
+}
+
+Future<void> _deliverBlob(
+  BlobDownloadFile blob,
+  String name, {
+  required bool requested,
+}) async {
+  if (requested && await saveBytesToDownloads(blob.bytes, name, blob.mimeType)) {
+    showToast('image_saved'.tr());
+    return;
+  }
+
+  //there is nothing to do with the sheet's outcome: the reader either picks a
+  //target or dismisses it. `XFile.fromData` drops `name` outside the web, and
+  //share_plus then names the temp file `<uuid>.<extensionFromMime>`, which is
+  //`.jpe` for a jpeg (#379). `fileNameOverrides` is the name share_plus writes
+  //the file under.
+  await Share.shareXFiles(
+    [XFile.fromData(blob.bytes, mimeType: blob.mimeType, name: name)],
+    fileNameOverrides: [name],
   );
 }

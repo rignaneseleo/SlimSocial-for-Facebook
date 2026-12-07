@@ -448,10 +448,10 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   /// Hands the reader a file the page read out of a `blob:` url.
   ///
-  /// See [shareBlobDownload]: the payload is treated as hostile input, exactly
+  /// See [saveBlobDownload]: the payload is treated as hostile input, exactly
   /// like the diagnostics channel above.
   void onBlobDownloadMessage(JavaScriptMessage message) =>
-      shareBlobDownload(message.message);
+      saveBlobDownload(message.message);
 
   /// Hands a failed page load to the retry policy.
   void onWebResourceError(WebResourceError error) {

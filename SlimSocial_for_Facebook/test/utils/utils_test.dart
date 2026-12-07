@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -66,7 +67,7 @@ void main() {
     });
   });
 
-  group('shareBlobDownload', () {
+  group('saveBlobDownload', () {
     TestWidgetsFlutterBinding.ensureInitialized();
 
     const toastChannel = MethodChannel('PonnamKarthik/fluttertoast');
@@ -91,8 +92,8 @@ void main() {
           .setMockMethodCallHandler(toastChannel, null);
     });
 
-    test('hands a decoded file to the share sheet', () async {
-      shareBlobDownload(
+    test('hands an unrequested file to the share sheet', () async {
+      saveBlobDownload(
         jsonEncode({
           'type': 'image/png',
           'data': 'data:image/png;base64,$_pngBase64',
@@ -112,12 +113,93 @@ void main() {
       ]);
     });
 
+    group('a Save the reader started', () {
+      const downloadsChannel = MethodChannel('slimsocial/downloads');
+      late List<MethodCall> saves;
+
+      String pngMessage() => jsonEncode({
+        'type': 'image/png',
+        'data': 'data:image/png;base64,$_pngBase64',
+      });
+
+      void answerSaves(Object? Function(MethodCall) answer) {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(downloadsChannel, (call) async {
+              saves.add(call);
+              return answer(call);
+            });
+      }
+
+      setUp(() {
+        saves = [];
+        blobDownloadPending = true;
+      });
+
+      tearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(downloadsChannel, null);
+      });
+
+      test('goes straight into Downloads', () async {
+        // #363: Save opened the share sheet, and on phones whose file manager
+        // is not a share target nothing could be kept.
+        answerSaves((_) => 'content://media/external/downloads/1');
+        saveBlobDownload(pngMessage());
+        await pumpEventQueue();
+
+        expect(saves, hasLength(1));
+        final args = saves.single.arguments as Map;
+        expect(args['mimeType'], 'image/png');
+        expect(args['name'] as String, endsWith('.png'));
+        expect((args['bytes'] as Uint8List).sublist(0, 4), [
+          0x89,
+          0x50,
+          0x4E,
+          0x47,
+        ]);
+        expect(share.shared, isEmpty);
+        expect((toasts.single.arguments as Map)['msg'], 'image_saved');
+      });
+
+      test('falls back to the share sheet when the write fails', () async {
+        // The native side answers null on Android 9 and older, and when the
+        // write itself fails.
+        answerSaves((_) => null);
+        saveBlobDownload(pngMessage());
+        await pumpEventQueue();
+
+        expect(saves, hasLength(1));
+        expect(share.shared, hasLength(1));
+        expect(toasts, isEmpty);
+      });
+
+      test('falls back to the share sheet without the native side', () async {
+        // No handler registered: the call ends in MissingPluginException.
+        saveBlobDownload(pngMessage());
+        await pumpEventQueue();
+
+        expect(share.shared, hasLength(1));
+      });
+
+      test('never writes a file the reader did not ask for', () async {
+        // Any script on the page can post a file on the channel. Without a
+        // pending Save it goes to the share sheet, which asks the reader first.
+        blobDownloadPending = false;
+        answerSaves((_) => 'content://media/external/downloads/1');
+        saveBlobDownload(pngMessage());
+        await pumpEventQueue();
+
+        expect(saves, isEmpty);
+        expect(share.shared, hasLength(1));
+      });
+    });
+
     test('tells the reader when the page could not read the blob', () async {
       // #363: Facebook revokes the blob url as soon as it has clicked its own
       // download link. The reader has already seen "Downloading...", so the
       // failure has to end in a word rather than in silence.
       blobDownloadPending = true;
-      shareBlobDownload(jsonEncode({'error': 'unavailable'}));
+      saveBlobDownload(jsonEncode({'error': 'unavailable'}));
       await pumpEventQueue();
 
       expect(share.shared, isEmpty);
@@ -130,7 +212,7 @@ void main() {
       // The channel is open to every script the page carries, so a bare
       // `{"error":1}` posted on it would otherwise raise "try later" over a
       // reader who tapped nothing at all.
-      shareBlobDownload(jsonEncode({'error': 'unavailable'}));
+      saveBlobDownload(jsonEncode({'error': 'unavailable'}));
       await pumpEventQueue();
 
       expect(share.shared, isEmpty);
@@ -141,8 +223,8 @@ void main() {
       // The flag is cleared by the message that answers it: a second
       // `{"error":1}` is no longer the reader's download.
       blobDownloadPending = true;
-      shareBlobDownload(jsonEncode({'error': 'unavailable'}));
-      shareBlobDownload(jsonEncode({'error': 'unavailable'}));
+      saveBlobDownload(jsonEncode({'error': 'unavailable'}));
+      saveBlobDownload(jsonEncode({'error': 'unavailable'}));
       await pumpEventQueue();
 
       expect(toasts, hasLength(1));
@@ -151,7 +233,7 @@ void main() {
     test('stays silent on a message that is not ours', () async {
       // Any script on the page can post on the channel, and a toast for each
       // one would be a way to shout at the reader from inside a page.
-      shareBlobDownload('not json at all');
+      saveBlobDownload('not json at all');
       await pumpEventQueue();
 
       expect(share.shared, isEmpty);
