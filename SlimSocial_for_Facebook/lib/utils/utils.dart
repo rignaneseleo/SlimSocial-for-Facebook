@@ -130,6 +130,10 @@ set blobDownloadPending(bool pending) =>
 
 DateTime? _blobDownloadRequestedAt;
 
+/// Backdates the pending Save, to test its expiry.
+@visibleForTesting
+void markBlobDownloadRequestedAt(DateTime at) => _blobDownloadRequestedAt = at;
+
 /// How long a started `blob:` Save waits for its bytes.
 const Duration blobDownloadWindow = Duration(seconds: 30);
 
@@ -147,11 +151,29 @@ DateTime? _lastDirectSaveAt;
 @visibleForTesting
 void resetDirectSaveRateLimit() => _lastDirectSaveAt = null;
 
+/// Extensions a direct write may carry. The page names the MIME type, and the
+/// file name is built from it, so `image/apk` or `image/svg+xml` must not pass
+/// on the `image/` prefix alone.
+const Set<String> _directSaveExtensions = {
+  'jpg',
+  'jpeg',
+  'png',
+  'gif',
+  'webp',
+  'heic',
+  'heif',
+  'avif',
+  'bmp',
+};
+
 /// Whether a file of [mimeType] and [length] bytes may be written straight
-/// into Downloads at [now]: an image, not too large, and not too soon after
-/// the last direct write.
+/// into Downloads at [now]: a raster image type, not too large, and not too
+/// soon after the last direct write.
 bool mayWriteDirectly(String mimeType, int length, DateTime now) {
   if (!mimeType.toLowerCase().startsWith('image/')) return false;
+  if (!_directSaveExtensions.contains(extensionForMimeType(mimeType))) {
+    return false;
+  }
   if (length > directSaveMaxBytes) return false;
   final last = _lastDirectSaveAt;
   return last == null || now.difference(last) >= directSaveGap;

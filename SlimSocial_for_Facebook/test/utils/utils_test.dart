@@ -210,9 +210,12 @@ void main() {
 
       test('writes one file per pending Save', () async {
         // The first message answers the Save; a second one is not the
-        // reader's download.
+        // reader's download. The rate limit is reset in between, so only the
+        // cleared flag can stop the second write.
         answerSaves((_) => 'content://media/external/downloads/1');
         saveBlobDownload(pngMessage());
+        await pumpEventQueue();
+        resetDirectSaveRateLimit();
         saveBlobDownload(pngMessage());
         await pumpEventQueue();
 
@@ -257,6 +260,10 @@ void main() {
       });
 
       test('refuses other types', () {
+        // The page names the type, and the file extension comes from it.
+        expect(mayWriteDirectly('image/apk', 10, now), isFalse);
+        expect(mayWriteDirectly('image/html', 10, now), isFalse);
+        expect(mayWriteDirectly('image/svg+xml', 10, now), isFalse);
         expect(mayWriteDirectly('video/mp4', 10, now), isFalse);
         expect(mayWriteDirectly('text/html', 10, now), isFalse);
         expect(mayWriteDirectly('', 10, now), isFalse);
@@ -271,6 +278,13 @@ void main() {
     });
 
     group('blobDownloadPending', () {
+      test('expires when the page never answers', () {
+        markBlobDownloadRequestedAt(
+          DateTime.now().subtract(blobDownloadWindow + const Duration(seconds: 1)),
+        );
+        expect(blobDownloadPending, isFalse);
+      });
+
       test('is not pending once cleared', () {
         blobDownloadPending = true;
         expect(blobDownloadPending, isTrue);
