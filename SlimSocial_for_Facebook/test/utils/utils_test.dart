@@ -182,15 +182,18 @@ void main() {
         expect(toasts, isEmpty);
       });
 
-      test('falls back to the share sheet when the native side throws', () async {
-        answerSaves((_) => throw PlatformException(code: 'bad_args'));
-        saveBlobDownload(pngMessage());
-        await pumpEventQueue();
+      test(
+        'falls back to the share sheet when the native side throws',
+        () async {
+          answerSaves((_) => throw PlatformException(code: 'bad_args'));
+          saveBlobDownload(pngMessage());
+          await pumpEventQueue();
 
-        expect(saves, hasLength(1));
-        expect(share.shared, hasLength(1));
-        expect(toasts, isEmpty);
-      });
+          expect(saves, hasLength(1));
+          expect(share.shared, hasLength(1));
+          expect(toasts, isEmpty);
+        },
+      );
 
       test('writes only images directly', () async {
         // The page names the type, so a script could ask for an .apk or .html
@@ -280,7 +283,9 @@ void main() {
     group('blobDownloadPending', () {
       test('expires when the page never answers', () {
         markBlobDownloadRequestedAt(
-          DateTime.now().subtract(blobDownloadWindow + const Duration(seconds: 1)),
+          DateTime.now().subtract(
+            blobDownloadWindow + const Duration(seconds: 1),
+          ),
         );
         expect(blobDownloadPending, isFalse);
       });

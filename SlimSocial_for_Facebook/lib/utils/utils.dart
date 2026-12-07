@@ -51,13 +51,13 @@ Future<void> launchInAppUrl(BuildContext context, String url) async {
 }
 
 void showToast(String text) => Fluttertoast.showToast(
-      msg: text,
-      toastLength: Toast.LENGTH_SHORT,
-      gravity: ToastGravity.BOTTOM,
-      backgroundColor: FacebookColors.blue,
-      textColor: FacebookColors.white,
-      fontSize: 16,
-    );
+  msg: text,
+  toastLength: Toast.LENGTH_SHORT,
+  gravity: ToastGravity.BOTTOM,
+  backgroundColor: FacebookColors.blue,
+  textColor: FacebookColors.white,
+  fontSize: 16,
+);
 
 extension StringExtension on String {
   String capitalize() {
