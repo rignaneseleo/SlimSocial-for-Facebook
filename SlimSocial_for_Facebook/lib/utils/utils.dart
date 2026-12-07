@@ -116,7 +116,46 @@ Future<void> saveImageFromUrl(String url) async {
 /// have their own screen, but only one download can be in flight at a time,
 /// and [saveBlobDownload] is reached from a channel callback that has no
 /// screen of its own.
-bool blobDownloadPending = false;
+///
+/// The flag expires after [blobDownloadWindow]: if the page never answers
+/// (it navigated away, or its script threw), a later message must not find
+/// it still set.
+bool get blobDownloadPending {
+  final at = _blobDownloadRequestedAt;
+  return at != null && DateTime.now().difference(at) < blobDownloadWindow;
+}
+
+set blobDownloadPending(bool pending) =>
+    _blobDownloadRequestedAt = pending ? DateTime.now() : null;
+
+DateTime? _blobDownloadRequestedAt;
+
+/// How long a started `blob:` Save waits for its bytes.
+const Duration blobDownloadWindow = Duration(seconds: 30);
+
+/// Minimum time between two direct writes into Downloads. A second file
+/// inside this gap goes to the share sheet.
+const Duration directSaveGap = Duration(seconds: 5);
+
+/// Largest file written directly; a larger one goes to the share sheet, so a
+/// huge payload is never copied across the platform channel.
+const int directSaveMaxBytes = 15 * 1024 * 1024;
+
+DateTime? _lastDirectSaveAt;
+
+/// Resets the direct-save rate limit between tests.
+@visibleForTesting
+void resetDirectSaveRateLimit() => _lastDirectSaveAt = null;
+
+/// Whether a file of [mimeType] and [length] bytes may be written straight
+/// into Downloads at [now]: an image, not too large, and not too soon after
+/// the last direct write.
+bool mayWriteDirectly(String mimeType, int length, DateTime now) {
+  if (!mimeType.toLowerCase().startsWith('image/')) return false;
+  if (length > directSaveMaxBytes) return false;
+  final last = _lastDirectSaveAt;
+  return last == null || now.difference(last) >= directSaveGap;
+}
 
 /// Native side of [saveBytesToDownloads], registered in `MainActivity.kt`.
 const MethodChannel _downloadsChannel = MethodChannel('slimsocial/downloads');
@@ -137,21 +176,31 @@ Future<bool> saveBytesToDownloads(
       {'bytes': bytes, 'name': name, 'mimeType': mimeType},
     );
     return uri != null;
+  } on MissingPluginException {
+    return false;
   } on PlatformException catch (e) {
     debugPrint("saveToDownloads failed: ${e.code}");
     return false;
-  } on MissingPluginException {
+  } on Object catch (e) {
+    //whatever went wrong, the share sheet is still a way to keep the file
+    debugPrint("saveToDownloads failed: ${e.runtimeType}");
     return false;
   }
 }
 
 /// Saves a file the page read out of a `blob:` url (#363).
 ///
-/// When the reader started the download, the file goes straight into
-/// Downloads. The share sheet is the fallback: on Android 9 or older, when the
-/// write fails, and for a file the reader did not ask for. A page script can
-/// post on the channel at any time, and the share sheet asks the reader before
-/// anything is kept, so an unrequested file is never written to storage.
+/// An image goes straight into Downloads when a Save is pending (see
+/// [blobDownloadPending]) and [mayWriteDirectly] allows it. Everything else
+/// goes to the share sheet, which asks the reader before anything is kept: a
+/// file with no pending Save, a non-image type, a file over
+/// [directSaveMaxBytes], a second file inside [directSaveGap], Android 9 or
+/// older, and a failed write.
+///
+/// The pending flag is set by any `blob:` download the page starts, and the
+/// WebView cannot tell whether a tap started it. So a page script can still
+/// cause a direct write: at most one image every [directSaveGap], never a
+/// file of another type.
 ///
 /// [message] is what `CustomJs.fetchBlobFunc` posted.
 /// [parseBlobDownloadMessage] does the deciding, because this is hostile
@@ -191,9 +240,15 @@ Future<void> _deliverBlob(
   String name, {
   required bool requested,
 }) async {
-  if (requested && await saveBytesToDownloads(blob.bytes, name, blob.mimeType)) {
-    showToast('image_saved'.tr());
-    return;
+  final now = DateTime.now();
+  if (requested && mayWriteDirectly(blob.mimeType, blob.bytes.length, now)) {
+    //claimed before the write, so two files arriving together cannot both
+    //pass the rate limit
+    _lastDirectSaveAt = now;
+    if (await saveBytesToDownloads(blob.bytes, name, blob.mimeType)) {
+      showToast('image_saved'.tr());
+      return;
+    }
   }
 
   //there is nothing to do with the sheet's outcome: the reader either picks a

@@ -6,6 +6,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -31,6 +32,7 @@ class MainActivity : FlutterActivity() {
                     val uri = try {
                         saveToDownloads(bytes, name, mimeType)
                     } catch (e: Exception) {
+                        Log.w(TAG, "saveToDownloads failed: ${e.javaClass.simpleName}")
                         null
                     }
                     Handler(Looper.getMainLooper()).post { result.success(uri) }
@@ -65,9 +67,13 @@ class MainActivity : FlutterActivity() {
             out.use { it.write(bytes) }
             values.clear()
             values.put(MediaStore.Downloads.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
+            // A row that stays pending is hidden from the reader: treat it as a failure.
+            if (resolver.update(uri, values, null, null) != 1) {
+                throw IllegalStateException("could not publish the download")
+            }
             uri.toString()
         } catch (e: Exception) {
+            Log.w(TAG, "write to Downloads failed: ${e.javaClass.simpleName}")
             // Do not leave an empty, pending entry behind.
             resolver.delete(uri, null, null)
             null
@@ -76,5 +82,6 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         const val DOWNLOADS_CHANNEL = "slimsocial/downloads"
+        private const val TAG = "SlimSocialDownloads"
     }
 }

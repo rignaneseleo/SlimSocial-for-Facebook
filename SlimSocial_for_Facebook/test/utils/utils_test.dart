@@ -132,6 +132,7 @@ void main() {
       setUp(() {
         saves = [];
         blobDownloadPending = true;
+        resetDirectSaveRateLimit();
       });
 
       tearDown(() {
@@ -178,8 +179,60 @@ void main() {
         await pumpEventQueue();
 
         expect(share.shared, hasLength(1));
+        expect(toasts, isEmpty);
       });
 
+      test('falls back to the share sheet when the native side throws', () async {
+        answerSaves((_) => throw PlatformException(code: 'bad_args'));
+        saveBlobDownload(pngMessage());
+        await pumpEventQueue();
+
+        expect(saves, hasLength(1));
+        expect(share.shared, hasLength(1));
+        expect(toasts, isEmpty);
+      });
+
+      test('writes only images directly', () async {
+        // The page names the type, so a script could ask for an .apk or .html
+        // to land in Downloads. Anything but an image goes to the share sheet.
+        answerSaves((_) => 'content://media/external/downloads/1');
+        saveBlobDownload(
+          jsonEncode({
+            'type': 'application/vnd.android.package-archive',
+            'data': 'data:application/octet-stream;base64,$_pngBase64',
+          }),
+        );
+        await pumpEventQueue();
+
+        expect(saves, isEmpty);
+        expect(share.shared, hasLength(1));
+      });
+
+      test('writes one file per pending Save', () async {
+        // The first message answers the Save; a second one is not the
+        // reader's download.
+        answerSaves((_) => 'content://media/external/downloads/1');
+        saveBlobDownload(pngMessage());
+        saveBlobDownload(pngMessage());
+        await pumpEventQueue();
+
+        expect(saves, hasLength(1));
+        expect(share.shared, hasLength(1));
+      });
+
+      test('writes at most one file per gap, even with a new Save', () async {
+        // A script can start blob downloads in a loop, and each one sets the
+        // pending flag. The rate limit caps how often that reaches storage.
+        answerSaves((_) => 'content://media/external/downloads/1');
+        saveBlobDownload(pngMessage());
+        await pumpEventQueue();
+        blobDownloadPending = true;
+        saveBlobDownload(pngMessage());
+        await pumpEventQueue();
+
+        expect(saves, hasLength(1));
+        expect(share.shared, hasLength(1));
+      });
       test('never writes a file the reader did not ask for', () async {
         // Any script on the page can post a file on the channel. Without a
         // pending Save it goes to the share sheet, which asks the reader first.
@@ -190,6 +243,39 @@ void main() {
 
         expect(saves, isEmpty);
         expect(share.shared, hasLength(1));
+      });
+    });
+
+    group('mayWriteDirectly', () {
+      final now = DateTime(2026, 12, 7);
+
+      setUp(resetDirectSaveRateLimit);
+
+      test('accepts an image of normal size', () {
+        expect(mayWriteDirectly('image/jpeg', 2 * 1024 * 1024, now), isTrue);
+        expect(mayWriteDirectly('IMAGE/PNG', 10, now), isTrue);
+      });
+
+      test('refuses other types', () {
+        expect(mayWriteDirectly('video/mp4', 10, now), isFalse);
+        expect(mayWriteDirectly('text/html', 10, now), isFalse);
+        expect(mayWriteDirectly('', 10, now), isFalse);
+      });
+
+      test('refuses a file over the size cap', () {
+        expect(
+          mayWriteDirectly('image/jpeg', directSaveMaxBytes + 1, now),
+          isFalse,
+        );
+      });
+    });
+
+    group('blobDownloadPending', () {
+      test('is not pending once cleared', () {
+        blobDownloadPending = true;
+        expect(blobDownloadPending, isTrue);
+        blobDownloadPending = false;
+        expect(blobDownloadPending, isFalse);
       });
     });
 
