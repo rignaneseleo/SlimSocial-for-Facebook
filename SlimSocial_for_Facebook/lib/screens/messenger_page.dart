@@ -66,7 +66,7 @@ class _HomePageState extends ConsumerState<MessengerPage> {
       //photo in a chat saves through exactly the same path as one in the feed.
       ..addJavaScriptChannel(
         kBlobDownloadChannelName,
-        onMessageReceived: (message) => shareBlobDownload(message.message),
+        onMessageReceived: (message) => saveBlobDownload(message.message),
       )
       ..setNavigationDelegate(
         NavigationDelegate(
