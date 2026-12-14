@@ -530,8 +530,8 @@ class _HomePageState extends ConsumerState<HomePage> {
         Telemetry.captureIssue(
           'download.intercepted',
           data: {'kind': 'image'},
-          //a usage counter, not a failure: see [kDiagSampleOneIn]
-          sampleOneIn: 50,
+          //a usage counter, not a failure: see [kUsageSampleOneIn]
+          sampleOneIn: kUsageSampleOneIn,
         );
         await saveImageFromUrl(request.url);
         return NavigationDecision.prevent;
@@ -539,8 +539,8 @@ class _HomePageState extends ConsumerState<HomePage> {
         Telemetry.captureIssue(
           'download.intercepted',
           data: {'kind': 'blob'},
-          //a usage counter, not a failure: see [kDiagSampleOneIn]
-          sampleOneIn: 50,
+          //a usage counter, not a failure: see [kUsageSampleOneIn]
+          sampleOneIn: kUsageSampleOneIn,
         );
         showToast("${"downloading".tr()}...");
         //the bytes come back on kBlobDownloadChannelName, asynchronously: see
@@ -601,8 +601,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     Telemetry.captureIssue(
       'messenger.opened',
       data: {'source': source},
-      //a usage counter, not a failure: see [kDiagSampleOneIn]
-      sampleOneIn: 50,
+      //a usage counter, not a failure: see [kUsageSampleOneIn]
+      sampleOneIn: kUsageSampleOneIn,
     );
 
     _messengerOpen = true;

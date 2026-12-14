@@ -7,6 +7,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimsocial_for_facebook/consts.dart';
 import 'package:slimsocial_for_facebook/main.dart';
 
+/// Sampling for usage counters such as `messenger.opened` and
+/// `download.intercepted`: events that count use, not failures.
+///
+/// They are read only as rough volumes, so one process in 500 reports them,
+/// the sparsest sampling in the app.
+const int kUsageSampleOneIn = 500;
+
 /// Crash and health reporting.
 ///
 /// The app's job is injecting css and js into a page Facebook rewrites without

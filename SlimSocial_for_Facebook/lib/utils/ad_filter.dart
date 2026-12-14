@@ -131,7 +131,7 @@ const String kDiagNoPostsMatched = 'injection.no_posts_matched';
 ///
 /// Raised once per process, like the failure signal, and both are sampled at
 /// the rates in [kDiagSampleOneIn], so the break rate is
-/// `10 * no_posts_matched / (10 * no_posts_matched + 50 * posts_matched)`.
+/// `100 * no_posts_matched / (100 * no_posts_matched + 200 * posts_matched)`.
 /// Every event carries its own `sample_one_in`, so the multipliers can be read
 /// off the events themselves.
 const String kDiagPostsMatched = 'injection.posts_matched';
@@ -143,11 +143,16 @@ const String kDiagPostsMatched = 'injection.posts_matched';
 /// here: unsampled, the two injection signals below used up that quota and
 /// hid every crash for the rest of the month. A kind that is absent reports
 /// in full, which keeps rare failures such as [kDiagScriptThrew] exact.
+///
+/// The rates were raised four- to tenfold once the earlier ones (50, 10, 10) still
+/// used about 4,600 of the 5,000 monthly events, almost all of them these
+/// signals and the usage counters.
 const Map<String, int> kDiagSampleOneIn = {
-  kDiagPostsMatched: 50,
-  kDiagNoPostsMatched: 10,
-  kDiagFilterMissing: 10,
+  kDiagPostsMatched: 200,
+  kDiagNoPostsMatched: 100,
+  kDiagFilterMissing: 50,
 };
+
 
 /// A pass of the injected filter threw.
 const String kDiagScriptThrew = 'injection.script_threw';
