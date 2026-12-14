@@ -10,6 +10,7 @@ import 'package:slimsocial_for_facebook/consts.dart';
 import 'package:slimsocial_for_facebook/controllers/fb_controller.dart';
 import 'package:slimsocial_for_facebook/main.dart';
 import 'package:slimsocial_for_facebook/style/color_schemes.g.dart';
+import 'package:slimsocial_for_facebook/utils/ad_filter.dart';
 import 'package:slimsocial_for_facebook/utils/css.dart';
 import 'package:slimsocial_for_facebook/utils/download_request.dart';
 import 'package:slimsocial_for_facebook/utils/fb_navigation.dart';
@@ -200,8 +201,8 @@ class _HomePageState extends ConsumerState<MessengerPage> {
         Telemetry.captureIssue(
           'download.intercepted',
           data: {'kind': 'image'},
-          //a usage counter, not a failure: see [kDiagSampleOneIn]
-          sampleOneIn: 50,
+          //a usage counter, not a failure: see [kUsageSampleOneIn]
+          sampleOneIn: kUsageSampleOneIn,
         );
         await saveImageFromUrl(request.url);
         return NavigationDecision.prevent;
@@ -209,8 +210,8 @@ class _HomePageState extends ConsumerState<MessengerPage> {
         Telemetry.captureIssue(
           'download.intercepted',
           data: {'kind': 'blob'},
-          //a usage counter, not a failure: see [kDiagSampleOneIn]
-          sampleOneIn: 50,
+          //a usage counter, not a failure: see [kUsageSampleOneIn]
+          sampleOneIn: kUsageSampleOneIn,
         );
         showToast("${"downloading".tr()}...");
         //the bytes come back on kBlobDownloadChannelName, asynchronously.
