@@ -452,13 +452,13 @@ void main() {
 
     test('only the high-volume injection signals are sampled', () {
       expect(kDiagSampleOneIn, {
-        kDiagPostsMatched: 500,
+        kDiagPostsMatched: 200,
         kDiagNoPostsMatched: 100,
         kDiagFilterMissing: 50,
       });
     });
 
-    test('usage counters take the lowest sampling rate', () {
+    test('usage counters take the sparsest sampling', () {
       expect(kUsageSampleOneIn, 500);
     });
 
